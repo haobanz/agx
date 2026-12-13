@@ -11,6 +11,7 @@ so builds are 100% reproducible and leak zero build-machine fingerprints.
 
 from __future__ import annotations
 
+import argparse
 import base64
 import hashlib
 import io
@@ -65,6 +66,7 @@ if [ "${_needs_extract}" -eq 1 ]; then
   chmod 700 "${CACHE_ROOT}" 2>/dev/null || true
   _tmp_bin="${CACHE_BIN}.tmp.$$"
   python3 - "${_tmp_bin}" "${ARCHIVE_SHA256}" <<'__AGX_PAYLOAD_EOF__'
+import argparse
 import base64, hashlib, os, sys
 target, expected = sys.argv[1], sys.argv[2]
 B64_DATA = \"\"\"
@@ -108,15 +110,26 @@ def build_deterministic_zip_bytes() -> bytes:
 
 
 def main() -> int:
-    BIN_DIR.mkdir(parents=True, exist_ok=True)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--binary-only",
+        type=Path,
+        metavar="PATH",
+        help="Write just the executable archive to PATH for installation.",
+    )
+    args = parser.parse_args()
+
     zip_bytes = build_deterministic_zip_bytes()
     binary_bytes = b"#!/usr/bin/env python3\n" + zip_bytes
     sha256_hex = hashlib.sha256(binary_bytes).hexdigest()
     short_hash = sha256_hex[:12]
 
-    out_bin = BIN_DIR / "agx"
+    out_bin = args.binary_only or BIN_DIR / "agx"
+    out_bin.parent.mkdir(parents=True, exist_ok=True)
     out_bin.write_bytes(binary_bytes)
     os.chmod(out_bin, 0o755)
+    if args.binary_only:
+        return 0
 
     b64_lines = base64.encodebytes(zip_bytes).decode("ascii").strip()
     bash_script = (

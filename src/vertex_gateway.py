@@ -1129,7 +1129,11 @@ class _LiveRuntimeStore:
                     try:
                         import chrome_cookie as _cc
 
-                        ok_ref, new_ck, new_st = _cc.refresh_or_bootstrap_session(self._state)
+                        ok_ref, new_ck, new_st = _cc.refresh_or_bootstrap_session(
+                            self._state,
+                            allow_non_interactive_bootstrap=True,
+                            current_cookie=cookie_str,
+                        )
                         if ok_ref and new_ck:
                             self._cookie = new_ck
                             self._state = new_st
@@ -3106,6 +3110,12 @@ class VertexGatewayController:
             self._server = srv
             self._thread = th
             self._cfg = cfg
+            try:
+                import chrome_cookie as _cc
+
+                _cc.start_background_keepalive()
+            except Exception:  # noqa: BLE001
+                pass
             return self.status_snapshot()
 
     def stop(self) -> None:
@@ -3115,6 +3125,12 @@ class VertexGatewayController:
             self._server = None
             self._thread = None
         if srv is not None:
+            try:
+                import chrome_cookie as _cc
+
+                _cc.stop_background_keepalive()
+            except Exception:  # noqa: BLE001
+                pass
             try:
                 srv.shutdown()
             except Exception:  # noqa: BLE001

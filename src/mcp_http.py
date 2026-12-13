@@ -1280,9 +1280,13 @@ def run_foreground_server(
         )
         print(p.meta("提示: 在另一终端运行 `agx mcp-http token --ttl 30m` 签发短期云端接入令牌；按 Ctrl+C 停止。"), flush=True)
 
+    import chrome_cookie as _cc
+
+    _cc.start_background_keepalive()
     try:
         srv.serve_forever(poll_interval=0.5)
     finally:
+        _cc.stop_background_keepalive()
         srv.shutting_down.set()
         srv.sessions.close_all()
         srv.server_close()

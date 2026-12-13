@@ -11,4 +11,4 @@ for p in sorted(src.glob("*.py")):
     ast.parse(p.read_text(encoding="utf-8"), filename=p.name)
 PY
 
-python3 -B "${ROOT_DIR}/scripts/pack.py"
+python3 -B "${ROOT_DIR}/scripts/pack.py" "$@"

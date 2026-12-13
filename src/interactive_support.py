@@ -450,6 +450,8 @@ def fetch_conversation_turns(
             ok_ref, new_ck, new_st = _cc.refresh_or_bootstrap_session(
                 state,
                 allow_interactive_bootstrap=allow_interactive_bootstrap,
+                allow_non_interactive_bootstrap=True,
+                current_cookie=cookie_str,
             )
             if ok_ref and new_ck:
                 state.update(new_st)
@@ -778,6 +780,8 @@ def fetch_account_conversations(
                 ok_ref, new_ck, new_st = _cc.refresh_or_bootstrap_session(
                     state,
                     allow_interactive_bootstrap=allow_interactive_bootstrap,
+                    allow_non_interactive_bootstrap=True,
+                    current_cookie=cookie_str,
                 )
                 if ok_ref and new_ck:
                     state.update(new_st)

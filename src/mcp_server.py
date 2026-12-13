@@ -693,7 +693,11 @@ def _tool_auth_status(args: dict[str, Any]) -> dict[str, Any]:
         try:
             import chrome_cookie as _cc
 
-            ok_ref, new_ck, new_st = _cc.try_auto_refresh_from_chrome(state)
+            ok_ref, new_ck, new_st = _cc.refresh_or_bootstrap_session(
+                state,
+                allow_non_interactive_bootstrap=True,
+                current_cookie=cookie_str,
+            )
             if ok_ref and new_ck:
                 cookie_str, state = new_ck, new_st
                 sync_error = ""
@@ -720,6 +724,7 @@ def _tool_auth_status(args: dict[str, Any]) -> dict[str, Any]:
         "cookie_keys": health.get("total_keys", 0),
         "cookie_core_ok": bool(health.get("core_ok")),
         "webchannel_signing_ok": bool(health.get("signing_ok")),
+        "cookie_source": state.get("cookie_source") or {},
         "defaults": defaults,
         "available_models": models,
         "sync_error": sync_error,
@@ -728,16 +733,23 @@ def _tool_auth_status(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _load_auth_or_auto_refresh(*, sync_if_missing: bool = False) -> tuple[dict[str, Any], str]:
-    """加载会话态与 Cookie；若缓存已标记掉线但绑定了本机 Chrome，后台无感刷新一次。"""
+    """加载会话态与 Cookie；若未登录或已过期，后台自动通过 RotateCookies/本机浏览器无感恢复。"""
     state = ga.load_state()
     cookie_str = ga.load_cookie()
     if sync_if_missing and cookie_str and not state.get("synced_at"):
-        state = ga.perform_sync(allow_unauth=False, quiet=True)
+        try:
+            state = ga.perform_sync(allow_unauth=False, quiet=True)
+        except Exception:  # noqa: BLE001
+            pass
     if not state.get("logged_in"):
         try:
             import chrome_cookie as _cc
 
-            ok_ref, new_ck, new_st = _cc.try_auto_refresh_from_chrome(state)
+            ok_ref, new_ck, new_st = _cc.refresh_or_bootstrap_session(
+                state,
+                allow_non_interactive_bootstrap=True,
+                current_cookie=cookie_str,
+            )
             if ok_ref and new_ck:
                 return new_st, new_ck
         except Exception:  # noqa: BLE001
@@ -1757,27 +1769,33 @@ def _handle_jsonrpc_message(msg: dict[str, Any], *, readonly: bool = False) -> d
 
 def serve_stdio() -> int:
     """运行标准 stdio JSON-RPC 2.0 MCP Server（严格保持 stdout 纯净）。"""
-    for raw_line in sys.stdin:
-        line = raw_line.lstrip("\ufeff").strip()
-        if not line:
-            continue
-        try:
-            msg = json.loads(line)
-        except json.JSONDecodeError as exc:
-            _emit_jsonrpc({
-                "jsonrpc": "2.0",
-                "id": None,
-                "error": {"code": -32700, "message": f"Parse error: {exc}"},
-            })
-            continue
-        if isinstance(msg, list):
-            for item in msg:
-                if isinstance(item, dict):
-                    resp = _handle_jsonrpc_message(item)
-                    if resp is not None:
-                        _emit_jsonrpc(resp)
-        elif isinstance(msg, dict):
-            resp = _handle_jsonrpc_message(msg)
-            if resp is not None:
-                _emit_jsonrpc(resp)
-    return 0
+    import chrome_cookie as _cc
+
+    _cc.start_background_keepalive()
+    try:
+        for raw_line in sys.stdin:
+            line = raw_line.lstrip("\ufeff").strip()
+            if not line:
+                continue
+            try:
+                msg = json.loads(line)
+            except json.JSONDecodeError as exc:
+                _emit_jsonrpc({
+                    "jsonrpc": "2.0",
+                    "id": None,
+                    "error": {"code": -32700, "message": f"Parse error: {exc}"},
+                })
+                continue
+            if isinstance(msg, list):
+                for item in msg:
+                    if isinstance(item, dict):
+                        resp = _handle_jsonrpc_message(item)
+                        if resp is not None:
+                            _emit_jsonrpc(resp)
+            elif isinstance(msg, dict):
+                resp = _handle_jsonrpc_message(msg)
+                if resp is not None:
+                    _emit_jsonrpc(resp)
+        return 0
+    finally:
+        _cc.stop_background_keepalive()

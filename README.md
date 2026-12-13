@@ -21,10 +21,10 @@
 > **1-Click AI Setup** — Copy and paste this prompt into **Antigravity, Claude Code, Cursor, or Codex** to install, login, mount the MCP server, and set up Tailscale HTTPS automatically:
 
 ```text
-Install and configure agx on my machine so I can 2x my Antigravity / Gemini quota. Pause only if macOS Keychain prompts for permission, if I need to paste a fallback browser cURL, or click a Tailscale link:
+Install and configure agx on my machine so I can 2x my Antigravity / Gemini quota. Pause only if macOS Keychain prompts for permission, if the built-in `--browser-login` window asks me to sign in, or if a Tailscale link appears:
 
 1. Run `./install.sh` in the agx repo and verify `agx --help`.
-2. Run `agx login` — on macOS/Linux it automatically scans local Chromium browsers (Chrome / Arc / Brave / Edge) for `.google.com` sessions, enables seamless auto-renewal, and dynamically adapts to the highest model tier & `/agent` or `/app` capability on my account (use `agx config` if a proxy or multi-account `authuser` is needed).
+2. Run `agx login` — automatically extracts `.google.com` sessions across installed browsers (Chrome/Chromium/Edge/Brave/Arc/Vivaldi/Opera/Firefox on Linux/macOS/Windows via native libsecret/libgio/KWallet/Keychain/DPAPI, falling back to zero-cURL `--browser-login` CDP capture if needed), enables `RotateCookies` + browser auto-renewal, and dynamically adapts to the highest model tier & `/agent` or `/app` capability on my account (use `agx config` if a proxy or multi-account `authuser` is needed).
 3. Run `agx mcp-agent install` to install the `agx-relay` plugin (generates `/gemini-web*` dropdown model items tailored to my account's live models + `flash_lite` Subagent quota-saving forwarder) and register `"agx": {"command": "agx", "args": ["mcp-serve"]}` into `~/.gemini/config/mcp_config.json` safely.
 4. If I also need remote HTTPS MCP access via Tailscale: run `agx mcp-http start --daemon --idle-timeout 60`, run `agx mcp-http funnel on` (show me any Tailscale auth URL if prompted), mint a test token with `agx mcp-http token --ttl 30m`, and print the URL + `tailscale funnel off` teardown command.
 ```
@@ -70,7 +70,7 @@ For deep architecture analysis, second-opinion code reviews, or long research ta
 <img src="assets/tailscale.svg" width="16" height="16" align="absmiddle" /> **Public HTTPS MCP via Tailscale Funnel (4 Commands)**
 
 ```bash
-./install.sh && agx login                       # Auto-connects local browser + adapts to your account's best model tier!
+./install.sh && agx login                       # Full-auto multi-browser login + RotateCookies renewal + account tier sync!
 agx mcp-http start --daemon --idle-timeout 60   # Local 127.0.0.1:18088 (isolated subpath, zero port conflicts)
 agx mcp-http funnel on                          # Mounts /<192-bit-secret> over HTTPS 443 h2
 agx mcp-http token --ttl 30m                    # Issues 30m self-expiring Bearer token (off: tailscale funnel off)

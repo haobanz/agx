@@ -2609,6 +2609,13 @@ class GeminiTuiApp:
             if not turn_finished and loop.is_running():
                 loop.call_soon_threadsafe(_apply_frame, snap)
 
+        def _on_event_bg(ev_name: str, _ev_val: Any) -> None:
+            if ev_name == "chrome_cookie_refreshed" and not turn_finished and loop.is_running():
+                def _reload_refreshed() -> None:
+                    self._reload_auth_if_changed()
+                    self.flash("已自动续期登录 Cookie")
+                loop.call_soon_threadsafe(_reload_refreshed)
+
         def _worker() -> dict[str, Any]:
             return ga.stream_gemini_turn(
                 prompt_text,
@@ -2627,6 +2634,7 @@ class GeminiTuiApp:
                 allow_unauth=self.allow_unauth,
                 persist_conversation=True,
                 on_frame=_on_frame_bg,
+                on_event=_on_event_bg,
                 cancel_event=cancel_event,
             )
 
@@ -2644,6 +2652,7 @@ class GeminiTuiApp:
             }
         finally:
             turn_finished = True
+            self._reload_auth_if_changed()
 
         summary = result.get("summary") or {}
         if summary.get("modelAttributionName"):
@@ -2940,7 +2949,7 @@ class GeminiTuiApp:
                 f"VERTEX_EXPRESS_URL={urls['vertex_express_base']}\n"
                 f"API_KEY={key_val}\n"
             )
-            if ga.write_macos_clipboard(payload):
+            if ga.write_clipboard(payload):
                 self.flash("已复制 Vertex 网关 Base URL 与 API Key 到剪贴板")
                 self.add_notice("已复制到剪贴板", payload.splitlines(), level="ok")
             else:
@@ -3034,10 +3043,10 @@ class GeminiTuiApp:
                         self.flash("最近一条回复中没有代码块")
                         return True
                     blk = blocks[-1]
-                    if ga.write_macos_clipboard(blk["code"]):
+                    if ga.write_clipboard(blk["code"]):
                         self.flash(f"已复制代码块 #{len(blocks)} ({blk['lang'] or 'code'}, {len(blk['code'])} 字符)")
                     else:
-                        self.flash("系统剪贴板不可用（仅 macOS pbcopy 支持）")
+                        self.flash("系统剪贴板不可用（请检查 pbcopy / wl-copy / xclip / xsel / clip）")
                     return True
                 if low_a.isdigit():
                     idx = int(low_a)
@@ -3046,19 +3055,19 @@ class GeminiTuiApp:
                         return True
                     if 1 <= idx <= len(blocks):
                         blk = blocks[idx - 1]
-                        if ga.write_macos_clipboard(blk["code"]):
+                        if ga.write_clipboard(blk["code"]):
                             self.flash(f"已复制代码块 #{idx} ({blk['lang'] or 'code'}, {len(blk['code'])} 字符)")
                         else:
-                            self.flash("系统剪贴板不可用（仅 macOS pbcopy 支持）")
+                            self.flash("系统剪贴板不可用（请检查 pbcopy / wl-copy / xclip / xsel / clip）")
                     else:
                         self.flash(f"代码块编号超出范围（可选 1-{len(blocks)}）")
                     return True
             copy_payload = clean_text or raw_text
-            if ga.write_macos_clipboard(copy_payload):
+            if ga.write_clipboard(copy_payload):
                 extra = f"（共 {len(blocks)} 个代码块，可用 /copy 1..{len(blocks)} 单独复制代码）" if blocks else ""
                 self.flash(f"已复制最近一次助手回复 ({len(copy_payload)} 字符){extra}")
             else:
-                self.flash("系统剪贴板不可用（仅 macOS pbcopy 支持）")
+                self.flash("系统剪贴板不可用（请检查 pbcopy / wl-copy / xclip / xsel / clip）")
             return True
 
         if cmd_l == "/export":
@@ -3395,11 +3404,30 @@ class GeminiTuiApp:
 
     async def _async_sync(self) -> None:
         try:
-            new_state = await asyncio.to_thread(
-                ga.perform_sync,
-                allow_unauth=self.allow_unauth,
-                quiet=True,
-            )
+            new_state: dict[str, Any] = {}
+            sync_err: Exception | None = None
+            try:
+                new_state = await asyncio.to_thread(
+                    ga.perform_sync,
+                    allow_unauth=self.allow_unauth,
+                    quiet=True,
+                )
+            except Exception as exc:  # noqa: BLE001
+                sync_err = exc
+            if (sync_err is not None or not new_state.get("logged_in")) and not self.allow_unauth:
+                import chrome_cookie as _cc
+
+                ok_ref, new_ck, ref_st = await asyncio.to_thread(
+                    _cc.refresh_or_bootstrap_session,
+                    self.state,
+                    allow_non_interactive_bootstrap=True,
+                    current_cookie=self.cookie_str,
+                )
+                if ok_ref and new_ck:
+                    new_state = ref_st
+                    sync_err = None
+            if sync_err is not None:
+                raise sync_err
             self.state = new_state
             self.cookie_str = ga.load_cookie()
             avail_cnt = len(self.state.get("available_models") or [])
@@ -3658,10 +3686,14 @@ class GeminiTuiApp:
         elif isinstance(initial_prompt, str) and initial_prompt.strip() and initial_prompt.strip() != "-":
             self._start_chat_turn(initial_prompt.strip())
 
+        import chrome_cookie as _cc
+
+        _cc.start_background_keepalive()
         try:
             result = await self.app.run_async(pre_run=lambda: self._set_alternate_scroll(True))
             return int(result or 0)
         finally:
+            _cc.stop_background_keepalive()
             self._set_alternate_scroll(False)
             if self.active_cancel is not None:
                 self.active_cancel.set()
@@ -3676,15 +3708,21 @@ class GeminiTuiApp:
 
 
 def run_tui(args: argparse.Namespace) -> int:
-    """加载会话态并启动全屏交互 TUI（首次未登录时自动尝试连接本机 Chrome 会话）。"""
+    """加载会话态并启动全屏交互 TUI（首次未登录或会话过期时全自动引导获取/续期）。"""
     pal = ga.get_palette(args)
     cookie_str = ga.load_cookie()
     state = ga.load_state()
-    if (not cookie_str or not state.get("logged_in")) and not getattr(args, "allow_unauth", False) and sys.stdin.isatty():
+    if (not cookie_str or not state.get("logged_in")) and not getattr(args, "allow_unauth", False):
         try:
             import chrome_cookie as _cc
 
-            ok_boot, boot_ck, boot_st = _cc.bootstrap_chrome_login(palette=pal, quiet=False)
+            ok_boot, boot_ck, boot_st = _cc.ensure_authenticated_session(
+                state=state,
+                cookie_str=cookie_str,
+                palette=pal,
+                quiet=False,
+                allow_browser_login=sys.stdin.isatty(),
+            )
             if ok_boot:
                 cookie_str, state = boot_ck, boot_st
                 print("")

@@ -21,10 +21,10 @@
 > **AI 一键全自动配置** — 复制下方整段提示词发给 **Antigravity、Claude Code、Cursor 或 Codex**，一次确认即可自动完成安装、登录、挂载 MCP 与 Tailscale 公网接入：
 
 ```text
-请帮我在本机一键配置 agx 以实现 Antigravity / Gemini 额度翻倍（除首次可能需在 macOS 钥匙串弹窗点允许或点击 Tailscale 授权链接外，全程自动完成）：
+请帮我在本机一键配置 agx 以实现 Antigravity / Gemini 额度翻倍（除首次可能需在 macOS 钥匙串弹窗点允许、在自动弹出的 `--browser-login` 窗口完成 Google 登录或点击 Tailscale 授权链接外，全程全自动完成）：
 
 1. 在 agx 仓库根目录运行 `./install.sh`，并验证 `agx --help` 可用。
-2. 直接运行 `agx login` 自动扫描本机 Chromium 系浏览器（Chrome / Arc / Brave / Edge）的 `.google.com` 登录态并开启过期后台无感续期，同时自动按当前账号实际订阅档位（Ultra / Pro / Free）与 `/agent` 或 `/app` 权限匹配最优可用模型（如需配置代理或多账号槽位可用 `agx config set ...`）。
+2. 直接运行 `agx login` 全自动扫描本机已安装浏览器（Chrome/Chromium/Edge/Brave/Arc/Vivaldi/Opera/Firefox，Linux 原生内存直连 libsecret/libgio/KWallet、macOS Keychain、Windows DPAPI+Firefox；未登录时自动启用 `--browser-login` 零 cURL CDP 引导）并开启 `RotateCookies` + 浏览器后台无感续期，同时自动按当前账号实际订阅档位（Ultra / Pro / Free）与 `/agent` 或 `/app` 权限匹配最优可用模型（如需配置代理或多账号槽位可用 `agx config set ...`）。
 3. 运行 `agx mcp-agent install` 按当前账号实时可用模型生成并安装 `agx-relay` 插件（含 `/gemini-web*` 下拉直选菜单与 `flash_lite` 轻量 Subagent 省配额转发器），并将 `"agx": {"command": "agx", "args": ["mcp-serve"]}` 安全合并写入 `~/.gemini/config/mcp_config.json`。
 4. 如需同时开启 Tailscale 公网 HTTPS MCP：运行 `agx mcp-http start --daemon --idle-timeout 60` 与 `agx mcp-http funnel on`（若输出 Tailscale 授权链接请发我点击后重跑），执行 `agx mcp-http token --ttl 30m` 输出公网接入地址、30 分钟限时令牌及关闭命令 `tailscale funnel off`。
 ```
@@ -70,7 +70,7 @@ agx config                                       # 可选：自定义代理 (net
 <img src="../assets/tailscale.svg" width="16" height="16" align="absmiddle" /> **Tailscale Funnel 公网加固 HTTPS MCP（4 行命令）**
 
 ```bash
-./install.sh && agx login                       # 自动扫描本地浏览器直连 + 自动适配账号最高可用模型档位
+./install.sh && agx login                       # 全自动多浏览器提取/引导登录 + 后台无感续期 + 自动适配账号最优模型档位
 agx mcp-http start --daemon --idle-timeout 60   # 监听 127.0.0.1:18088 (独立隐藏子路径，与本机其他服务零端口冲突)
 agx mcp-http funnel on                          # 仅将 /<192位隐藏路径> 挂载至 HTTPS 443 h2 无缓冲流
 agx mcp-http token --ttl 30m                    # 签发 30 分钟自动失效令牌 (联调结束关闭: tailscale funnel off)
