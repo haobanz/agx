@@ -47,6 +47,7 @@ VERTEX_MODEL_ALIASES: dict[str, str] = {
     "gemini-4-carbon": "ultra",
     "gemini-4-neon": "pro",
     "gemini-4-hydrogen": "fast",
+    "gemini-4-argon": "fast",
     "gemini-auto": "auto",
     "gemini-ultra": "ultra",
     "gemini-deep-think": "ultra",
@@ -55,11 +56,21 @@ VERTEX_MODEL_ALIASES: dict[str, str] = {
     "gemini-2.5-pro-preview": "pro",
     "gemini-3-pro": "pro",
     "gemini-3-pro-preview": "pro",
+    "gemini-3.1-pro": "pro",
+    "gemini-3.1-pro-preview": "pro",
     "gemini-flash": "fast",
     "gemini-2.5-flash": "fast",
     "gemini-2.5-flash-preview": "fast",
     "gemini-3-flash": "fast",
     "gemini-3-flash-preview": "fast",
+    "gemini-3.1-flash": "fast",
+    "gemini-3.1-flash-preview": "fast",
+    "gemini-3.6-flash": "fast",
+    "gemini-3.6-flash-preview": "fast",
+    "gemini-3.7-flash": "fast",
+    "gemini-3.7-flash-preview": "fast",
+    "gemini-3.8-flash": "fast",
+    "gemini-3.8-flash-preview": "fast",
     "gemini-2.5-flash-lite": "flash-lite",
     "gemini-flash-lite": "flash-lite",
     "gemini-flash-plus": "flash-plus",
@@ -530,6 +541,22 @@ def resolve_vertex_model(
         candidates.append(low.removeprefix("gemini-"))
     if low in VERTEX_MODEL_ALIASES:
         candidates.append(VERTEX_MODEL_ALIASES[low])
+    m_ver = re.match(
+        r"^gemini-\d+(?:\.\d+)*-(ultra|deep-think|pro|flash-lite|flash-plus|flash|argon|thinking)(?:-|$)",
+        low,
+    )
+    if m_ver:
+        tier_map = {
+            "ultra": "ultra",
+            "deep-think": "ultra",
+            "pro": "pro",
+            "flash-lite": "flash-lite",
+            "flash-plus": "flash-plus",
+            "flash": "fast",
+            "argon": "fast",
+            "thinking": "thinking",
+        }
+        candidates.append(tier_map[m_ver.group(1)])
 
     for cand in candidates:
         try:
